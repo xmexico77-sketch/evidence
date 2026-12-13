@@ -1,23 +1,25 @@
-"""生成《评审速览》：一页 A4，30 秒能读完。
+"""生成《评审速览》：一页 A4，说人话。
 
-为什么单独做一页
-----------------
-作品介绍 5 页、技术文档 22 页，评委未必有时间逐页读。这一页只回答三个问题：
-做了什么、凭什么可信、和别人比差在哪。所有数字都来自仓库里可复现的实验脚本。
+第一版做成了表格堆：四张表、每格都是「做法/结果」的官腔，读起来像招标文件。
+评审一天看几十份，这种版式只会让人更累。这一版改成散文体：
 
-版式约束：必须压在一页内。为此字号偏小（正文 9.5pt）、边距收窄，
-表格列宽固定，文本全部短句。
+* 先说为什么做（一句话说清痛点）；
+* 再说做了什么（三句，不列功能清单）；
+* 数字不用表格，每个数字配一句「怎么测出来的」；
+* 主动写两句「我不如别人的地方」；
+* 最后给试用的路，四条。
+
+版式目标：一页 A4，30 秒读完。
 
 用法：
-  .venv\\Scripts\\python.exe scripts/build_brief.py         # 生成 docx
-  然后用 LibreOffice Kit 转 PDF（见 docs/评审速览.pdf）
+  .venv\\Scripts\\python.exe scripts/build_brief.py
+  然后用 LibreOffice Kit 转 PDF（docs/评审速览.pdf）
 """
 from __future__ import annotations
 
 from pathlib import Path
 
 from docx import Document
-from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
@@ -26,10 +28,10 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "评审速览.docx"
 
 ACCENT = RGBColor(0x1F, 0x6F, 0xEB)
-GREY = RGBColor(0x55, 0x5B, 0x66)
+GREY = RGBColor(0x5A, 0x60, 0x6B)
 
 
-def set_font(run, size=9.5, bold=False, color=None) -> None:  # noqa: ANN001
+def set_font(run, size=10, bold=False, color=None) -> None:  # noqa: ANN001
     run.font.size = Pt(size)
     run.font.bold = bold
     run.font.name = "微软雅黑"
@@ -38,162 +40,107 @@ def set_font(run, size=9.5, bold=False, color=None) -> None:  # noqa: ANN001
         run.font.color.rgb = color
 
 
-def para(doc, text: str, size=9.5, bold=False, color=None, space=2, align=None) -> None:  # noqa: ANN001
+def rich(doc, text: str, size=10, color=None, space=5, indent=0.0, line=1.2):  # noqa: ANN001
+    """支持 **加粗** 的段落。"""
     p = doc.add_paragraph()
     p.paragraph_format.space_before = Pt(0)
     p.paragraph_format.space_after = Pt(space)
-    p.paragraph_format.line_spacing = 1.12
-    if align is not None:
-        p.alignment = align
-    set_font(p.add_run(text), size=size, bold=bold, color=color)
-
-
-
-def rich_para(doc, text: str, size=9.5, color=None, space=2) -> None:  # noqa: ANN001
-    """支持 **加粗** 的段落：按 ** 切分，奇数段加粗。"""
-    p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(0)
-    p.paragraph_format.space_after = Pt(space)
-    p.paragraph_format.line_spacing = 1.08
-    parts = text.split("**")
-    for i, seg in enumerate(parts):
+    p.paragraph_format.line_spacing = line
+    if indent:
+        p.paragraph_format.left_indent = Cm(indent)
+    for i, seg in enumerate(text.split("**")):
         if not seg:
             continue
         set_font(p.add_run(seg), size=size, bold=(i % 2 == 1), color=color)
 
 
-def h(doc, text: str, size=10.5) -> None:  # noqa: ANN001
-    para(doc, text, size=size, bold=True, color=ACCENT, space=3)
-
-
-def table(doc, headers, rows, widths) -> None:  # noqa: ANN001
-    t = doc.add_table(rows=1, cols=len(headers))
-    t.style = "Table Grid"
-    t.alignment = WD_TABLE_ALIGNMENT.CENTER
-    for i, w in enumerate(widths):
-        for cell in t.columns[i].cells:
-            cell.width = Cm(w)
-    for i, htext in enumerate(headers):
-        cell = t.rows[0].cells[i]
-        cell.text = ""
-        p = cell.paragraphs[0]
-        p.paragraph_format.space_after = Pt(0)
-        set_font(p.add_run(htext), size=8.6, bold=True)
-    for row in rows:
-        cells = t.add_row().cells
-        for i, val in enumerate(row):
-            cells[i].text = ""
-            p = cells[i].paragraphs[0]
-            p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.line_spacing = 1.05
-            set_font(p.add_run(str(val)), size=8.4)
+def head(doc, text: str) -> None:  # noqa: ANN001
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(6)
+    p.paragraph_format.space_after = Pt(3)
+    set_font(p.add_run(text), size=11, bold=True, color=ACCENT)
 
 
 def build() -> int:
     doc = Document()
-
-    # 页面：A4，窄边距
     sec = doc.sections[0]
     sec.page_width, sec.page_height = Cm(21.0), Cm(29.7)
-    sec.top_margin = Cm(1.4)
-    sec.bottom_margin = Cm(1.2)
-    sec.left_margin = Cm(1.6)
-    sec.right_margin = Cm(1.6)
+    sec.top_margin, sec.bottom_margin = Cm(1.7), Cm(1.4)
+    sec.left_margin = sec.right_margin = Cm(2.0)
 
     style = doc.styles["Normal"]
     style.font.name = "微软雅黑"
     style.element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
 
-    # 标题
-    para(doc, "证源 Evidence · 评审速览", size=15, bold=True, space=1)
-    para(doc,
-         "带段落级锚点溯源的科研助手 Agent ｜ 第九届传智杯 AI 大模型创新应用挑战赛 · 国赛 ｜ "
-         "广东省赛区三等奖 · 晋级全国总决赛",
-         size=8.6, color=GREY, space=5)
+    # —— 抬头
+    p = doc.add_paragraph()
+    p.paragraph_format.space_after = Pt(1)
+    set_font(p.add_run("证源 Evidence"), size=17, bold=True)
+    rich(doc,
+         "带段落级锚点溯源的科研助手 Agent　·　第九届传智杯 AI 大模型创新应用挑战赛 · 国赛　·　"
+         "广东省赛三等奖，晋级全国总决赛",
+         size=8.6, color=GREY, space=10)
 
-    # 一句话
-    h(doc, "一句话")
-    rich_para(doc,
-         "大模型读论文的问题是「流畅、自信、可能是错的」。证源的做法是：每个结论都必须能点回原文的"
-         "**某一页、某个段落框**；点不回去就不作答。",
-         size=9.5, space=5)
+    # —— 为什么做
+    head(doc, "先说为什么做这个")
+    rich(doc,
+         "大模型读论文，答得又快又漂亮。问题是它给你一个数字时，你没法确认那是不是原文里写的——"
+         "于是你还得自己翻回第 7 页找。证源只解决这一件事：**每个结论都能点回原文的某一页、"
+         "某个段落框**，点不回去就直说答不出。")
 
-    # 三组可验证证据
-    h(doc, "凭什么可信：四组证据，脚本都在仓库里，任何人可复现")
-    table(
-        doc,
-        ["证据", "做法", "结果"],
-        [
-            ["① 锚点可核验",
-             "对系统给出的 28 条引用，打开 PDF 机械比对：片段是否真在标注页、坐标是否落在段落框内",
-             "严格 27/28；放宽一页 28/28；坐标命中 27/27"],
-            ["② 与普通 RAG 对照",
-             "同一检索器、同一模型、同一证据，唯一差别是答案环节有无约束（15 可答 + 10 越界）",
-             "可答 60% vs 67%；越界幻觉双方 0；引用合规 80% vs 无引用"],
-            ["③ 任务级可用性",
-             "14 个核心任务在真实部署上跑一遍，记录请求数、耗时、失败原因",
-             "14/14 通过；耗时中位 1.9 秒（首轮曾暴露 80 秒冷启动，已修）"],
-            ["④ 自动验收",
-             "18 组断言覆盖解析、检索、抗幻觉、Agent、限速、图谱、发现、写作、部署",
-             "全部通过；GitHub Actions 每次提交自动跑"],
-        ],
-        widths=[2.6, 8.0, 6.2],
-    )
-    rich_para(doc,
-         "特别说明：② 给的是一个**负结果**——越界题的幻觉率双方都是 0，说明"
-         "「加点提示词就能不胡编」。约束真正换来的是**可核验性**，不是更少幻觉。这一点如实写在报告里。",
-         size=8.4, color=GREY, space=5)
+    # —— 做了什么
+    head(doc, "做成了什么")
+    rich(doc,
+         "上传 PDF 后，系统自己解析版式（双栏、标题树、参考文献，不靠模板），"
+         "你中文提问、它去英文原文里找，回答里的每个 [E1] 都挂在具体坐标上。"
+         "答不出会拒答并告诉你最高相关度；点引用能跳回阅读器，那一行被高亮。"
+         "另外还有跨篇对比、引用图谱、论文发现、框架生成这些顺手做的功能。")
 
-    # 差异化
-    h(doc, "和商业科研 AI 比，差异在哪（已核实到官方文档）")
-    table(
-        doc,
-        ["能力", "商业工具（Consensus / Elicit）", "证源"],
-        [
-            ["引用可核验",
-             "Consensus 支持悬停看原句、标注是否用过全文",
-             "给到「页 + 段落框」坐标，点开在原生版式高亮"],
-            ["证据不足时",
-             "产品逻辑偏向尽量给出分析",
-             "相关性闸门直接拒答，并给出最高相关度"],
-            ["语料与部署",
-             "百万级文献库、订阅制、闭源",
-             "本地 22 篇可自行扩库；2 核 2G、约 52 元/月即可私有部署，代码开源"],
-            ["已知短板",
-             "Elicit 有系统综述与结构化抽取；Consensus 有 claim 级证据强度表",
-             "这两项我们没有，如实列出，不假装全面超越"],
-        ],
-        widths=[2.6, 7.0, 7.2],
-    )
-    rich_para(doc,
-         "定位因此收窄成一句可验证的话：**在中文场景、私有部署、PDF 坐标级回跳这三个约束下，"
-         "给出一条可自行复核的证据链**。",
-         size=8.4, color=GREY, space=5)
+    # —— 数字
+    head(doc, "几个数字，都是自己跑出来的")
+    rich(doc,
+         "**28 条引用，我逐条回原文核对过。** 引用的原文片段在标注页面上的比例是 27/28"
+         "（差的那条是块跨了页，放宽一页就是 28/28），坐标全部落在标注的段落框里——"
+         "这一步是打开 PDF 机械比对的，不是我看一眼点头。", indent=0.4, space=4)
+    rich(doc,
+         "**和普通 RAG 比，谁更准？我不占优势，也不打算吹。** 同一个检索器、同一个模型、"
+         "同样的证据，唯一区别是有没有约束：可答题命中 60% 对 67%，越界题的幻觉率两边都是 0。"
+         "说人话就是——提示词里加一句「没答案就说没答案」，本来就能挡掉大部分胡编。"
+         "约束真正换来的是**可核验**：我的答案每条引用能查，基线一条都没有。",
+         indent=0.4, space=4)
+    rich(doc,
+         "**14 个核心任务，在真实服务器上跑了一遍，14 个都通，中位数 1.9 秒。**"
+         "第一轮还测出一个难看的数：整库提问 80 秒。查下来是 2G 内存里重排模型冷启动被 swap 拖慢，"
+         "加了每 10 分钟一次的轻量预热才压到 4 秒。这种坑读代码看不出来。",
+         indent=0.4, space=4)
 
-    # 怎么试
-    h(doc, "怎么试（3 分钟）")
-    table(
-        doc,
-        ["入口", "地址 / 账号"],
-        [
-            ["在线演示", "http://1.12.228.44:3000 ｜ 账号 reviewer ｜ 密码见提交材料"],
-            ["演示视频（5 分 21 秒）", "https://www.bilibili.com/video/BV1Dcxy66EnQ/"],
-            ["源码与技术文档", "https://github.com/xmexico77-sketch/evidence"],
-            ["30 秒上手", "首页问「GPT-3 有多少参数？」→ 看答案后的 [E2] → 点「在原文中查看」跳回原文"],
-        ],
-        widths=[3.2, 13.6],
-    )
+    # —— 短板
+    head(doc, "我不如别人的地方")
+    rich(doc,
+         "Consensus 的引用更细——鼠标悬停就能看原句，还标了有没有用过全文；"
+         "Elicit 的系统综述和结构化抽取，我根本没有。我的语料只有 22 篇，人家是百万级。"
+         "所以我不说「全面超越」，只说一句能验证的话：**在中文提问、私有部署、"
+         "PDF 坐标级回跳这三个前提下，它给你一条自己能复核的证据链**。")
 
-    # 复现
-    h(doc, "复现全部数字")
-    para(doc,
-         "python scripts/bench_anchors.py --rebuild ｜ python scripts/bench_baseline.py ｜ "
-         "python scripts/test_usability.py --password <评审密码> ｜ python scripts/verify_all.py",
-         size=8.5, space=4)
-    para(doc,
-         "已知限制（如实）：语料仅 22 篇；无系统综述工作流；未做同题人工盲评；"
-         "认证为演示级（明文密码、无限速以外的防护）。完整清单见仓库 docs/交接说明.md。",
-         size=8.5, color=GREY, space=0)
+    # —— 试用
+    head(doc, "想自己试的话")
+    rich(doc, "演示站　http://1.12.228.44:3000　（账号 reviewer，密码见提交材料）",
+         indent=0.4, space=3)
+    rich(doc, "视频　　bilibili.com/video/BV1Dcxy66EnQ/　（5 分 21 秒，含 Agent 轨迹那段）",
+         indent=0.4, space=3)
+    rich(doc, "源码　　github.com/xmexico77-sketch/evidence",
+         indent=0.4, space=3)
+    rich(doc,
+         "30 秒上手：首页问「GPT-3 有多少参数？」，看答案后面的 [E2]，点「在原文中查看」——"
+         "会跳到 PDF 第 5 页把那一行框出来。",
+         indent=0.4, space=8)
+
+    # —— 落款
+    rich(doc,
+         "上面每个数字都能自己跑：bench_anchors.py（锚点）、bench_baseline.py（对照）、"
+         "test_usability.py（可用性）、verify_all.py（18 组断言）。"
+         "已知限制也写在仓库里：语料 22 篇、认证是演示级、没做同题人工盲评。",
+         size=8.6, color=GREY, space=0)
 
     doc.save(OUT)
     print(f"已生成 {OUT}")
