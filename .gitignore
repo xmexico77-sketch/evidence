@@ -51,3 +51,6 @@ docs/release/*.mp4
 docs/release/*.zip
 docs/证源Evidence-作品包.zip
 docs/提交包/evidence-source.zip
+
+# ssh -o UserKnownHostsFile=NUL 在 Windows 上会落盘一个空文件
+/NUL
