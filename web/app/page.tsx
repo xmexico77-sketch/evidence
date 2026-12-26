@@ -13,6 +13,18 @@ type CompareResult = {
   invalid_markers: number[];
 };
 
+/** 把一条回答导出为 Markdown（含引用），供复制到论文笔记或 IM。 */
+function answerMarkdown(question: string, result: AskResponse): string {
+  const lines = [`# ${question}`, "", result.answer.trim(), ""];
+  if (result.citations.length > 0) {
+    lines.push("## 引用");
+    for (const c of result.citations) {
+      lines.push(`- ${c.marker} ${c.anchor.label}`);
+    }
+  }
+  return lines.join("\n");
+}
+
 /** 把模型返回的 Markdown 表格渲染成真正的表格；非表格行按段落排出。 */
 function AnswerBlocks({ text }: { text: string }) {
   const lines = text.split("\n").map((l) => l.trim());
@@ -121,6 +133,7 @@ export default function Workbench() {
   const [compBusy, setCompBusy] = useState(false);
   const [comp, setComp] = useState<CompareResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Agent 轨迹（/api/ask/stream 的事件累积而成）
   const [trace, setTrace] = useState<
@@ -197,6 +210,27 @@ export default function Workbench() {
       setBusy(false);
     }
   }, [question, busy, scope]);
+
+  const copyAnswer = useCallback(async () => {
+    if (!result) return;
+    const md = answerMarkdown(question, result);
+    try {
+      await navigator.clipboard.writeText(md);
+    } catch {
+      // http 页面上 clipboard API 可能不可用，退回 textarea + execCommand
+      const ta = document.createElement("textarea");
+      ta.value = md;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }, [question, result]);
 
   const compare = useCallback(async () => {
     if (!pairA || !pairB || pairA === pairB) return;
@@ -290,19 +324,23 @@ export default function Workbench() {
 
         <div className="ask-box">
           {mode === "ask" ? (
-            <select
-              className="scope-select"
-              value={scope}
-              onChange={(e) => setScope(e.target.value)}
-              title="限定在某篇论文内提问；不限定则跨全库检索"
-            >
-              <option value="">全部文献</option>
-              {papers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {(p.title || p.id).slice(0, 42)}
-                </option>
-              ))}
-            </select>
+            <span className="faint" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5 }}>
+              提问范围
+              <select
+                className="scope-select"
+                value={scope}
+                aria-label="提问范围"
+                onChange={(e) => setScope(e.target.value)}
+                title="限定在某篇论文内提问；不限定则跨全库检索"
+              >
+                <option value="">全部文献</option>
+                {papers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {(p.title || p.id).slice(0, 42)}
+                  </option>
+                ))}
+              </select>
+            </span>
           ) : (
             <>
               <select
@@ -505,8 +543,15 @@ export default function Workbench() {
 
                 {critique && (
                   <div className="trace-block">
-                    <div className="faint mono" style={{ fontSize: 11.5 }}>
-                      自检：{critique.ok ? "通过" : critique.issues.join("；")}
+                    <div
+                      className="mono"
+                      style={{
+                        fontSize: 11.5,
+                        color: critique.ok ? undefined : "#f87171",
+                        fontWeight: critique.ok ? undefined : 600,
+                      }}
+                    >
+                      自检：{critique.ok ? "通过" : `⚠ ${critique.issues.join("；")}`}
                     </div>
                     {critique.checks && (
                       <div className="faint mono" style={{ fontSize: 11, marginTop: 2 }}>
@@ -534,6 +579,11 @@ export default function Workbench() {
               </details>
             )}
 
+            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
+              <button className="pill" onClick={copyAnswer}>
+                {copied ? "已复制 Markdown" : "复制 Markdown"}
+              </button>
+            </div>
             <div className="answer">{result.answer}</div>
 
             {result.citations.length > 0 && (
