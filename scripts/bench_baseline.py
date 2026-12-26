@@ -161,7 +161,7 @@ def main() -> int:
 
     # ---------- 可答题 ----------
     for q, pid, expects in gold:
-        hits = retriever.search(q, top_k=args.top_k, paper_filter={pid})
+        hits = answerer.retrieve(q, top_k=args.top_k, paper_filter={pid})
         base_text, base_ms = baseline_answer(answerer, q, hits)
         t0 = time.perf_counter()
         ours = answerer.ask(q, top_k=args.top_k, paper_filter={pid}, hits=hits)

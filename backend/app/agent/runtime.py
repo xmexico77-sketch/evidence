@@ -84,7 +84,7 @@ def run_stream(
     scope = {paper_id} if paper_id else None
     hits: list[dict] = []
     try:
-        hits = retriever.search(question, top_k=top_k, paper_filter=scope)
+        hits = answerer.retrieve(question, top_k=top_k, paper_filter=scope)
         obs = f"命中 {len(hits)} 段" + (
             f"，最高分 {max(float(h.get('score') or 0) for h in hits):.3f}" if hits else ""
         )

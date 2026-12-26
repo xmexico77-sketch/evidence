@@ -127,10 +127,29 @@ class GlossaryExpander:
 
 
 class LLMExpander:
-    """占位：接入 DeepSeek 后启用，支持任意领域术语与同义改写。"""
+    """模型改写：中文问题 → 英文学术检索词。
+
+    只在「第一次检索的相关度低于闸门」时才调用（见 answerer.retrieve）。
+    规则术语表覆盖不到的写法（beta1/beta2、帧每秒、图文对）靠它兜底；
+    正常提问不会多一次模型调用，也不会有额外延迟。
+    """
 
     def __init__(self, client) -> None:  # noqa: ANN001 - 避免循环依赖
         self.client = client
 
     def expand(self, query: str) -> str:  # pragma: no cover - 需要 API Key
-        return self.client.expand_query(query)
+        if not self.client:
+            return ""
+        try:
+            import json
+
+            from ..llm import Message
+            from ..llm.prompts import QUERY_EXPAND
+
+            msgs = [Message(role, content) for role, content in QUERY_EXPAND.render(question=query)]
+            raw = self.client.chat(msgs, max_tokens=300, json_mode=True, temperature=0)
+            data = json.loads(raw)
+            parts = [data.get("english_query", "")] + list(data.get("terms") or [])
+            return " ".join(str(p).strip() for p in parts if str(p).strip())
+        except Exception:  # noqa: BLE001 —— 改写失败就跟没改写一样，不影响原流程
+            return ""

@@ -135,7 +135,7 @@ def main() -> int:
         rows = []
         gold = GOLD[: args.limit] if args.limit else GOLD
         for q, pid, _expect in gold:
-            hits = retriever.search(q, top_k=10, paper_filter={pid})
+            hits = answerer.retrieve(q, top_k=10, paper_filter={pid})
             res = answerer.ask(q, top_k=10, paper_filter={pid}, hits=hits)
             rows.append({"q": q, "paper": pid, "answer": res.answer, "citations": res.citations})
         RAW.parent.mkdir(parents=True, exist_ok=True)

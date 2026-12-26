@@ -112,6 +112,45 @@ class GroundedAnswerer:
     def __init__(self, retriever: HybridRetriever, llm) -> None:  # noqa: ANN001
         self.retriever = retriever
         self.llm = llm
+        self._llm_expander = None
+        if llm is not None:
+            from ..indexing.expander import LLMExpander
+
+            self._llm_expander = LLMExpander(llm)
+
+    def retrieve(
+        self,
+        question: str,
+        top_k: int = 5,
+        paper_filter: set[str] | None = None,
+    ) -> list[dict]:
+        """检索；首次相关度低于闸门时，用模型把中文问题改写成英文再试一次。
+
+        为什么做「二次检索」而不是每次都改写：
+        正常提问本来就检索得到（相关度为正），多一次模型调用只会增加 1s 延迟；
+        只有当首轮结果低于 MIN_CONFIDENCE、本来就要拒答时，才值得多花这次调用去救。
+        改写只改变召回用的查询词，答案仍然受同样四道闸约束。
+        """
+        from ..indexing.expander import CJK
+
+        hits = self.retriever.search(question, top_k=top_k, paper_filter=paper_filter)
+        if not CJK.search(question or "") or self._llm_expander is None:
+            return hits
+        conf = max((float(h.get("score") or 0.0) for h in hits), default=0.0)
+        if conf >= MIN_CONFIDENCE:
+            return hits
+        english = self._llm_expander.expand(question)
+        if not english:
+            return hits
+        second = self.retriever.search(english, top_k=top_k, paper_filter=paper_filter)
+        if not second:
+            return hits
+        conf2 = max(float(h.get("score") or 0.0) for h in second)
+        if conf2 > conf:
+            for h in second:
+                h["rewritten_query"] = english
+            return second
+        return hits
 
     def ask(
         self,
@@ -127,7 +166,7 @@ class GroundedAnswerer:
         # hits 允许调用方（Agent 层）先自己检索、把结果传进来：
         # 这样检索只发生一次，Agent 的"检索"步骤才能如实报告命中了什么。
         if hits is None:
-            hits = self.retriever.search(question, top_k=top_k, paper_filter=paper_filter)
+            hits = self.retrieve(question, top_k=top_k, paper_filter=paper_filter)
         if not hits:
             return AnswerResult(
                 question=question,
