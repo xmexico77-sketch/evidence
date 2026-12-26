@@ -122,8 +122,16 @@ def run_stream(
         repaired=result.repaired,
         invalid_markers=result.invalid_markers,
         confidence=result.confidence,
+        revised=result.revised,
+        revision_ms=result.revision_ms,
         citations=result.citations,
     )
+    if result.revised:
+        yield emit_step(
+            "revise", "按自检意见自动修订", True, result.revision_ms,
+            (f"针对 {len(result.revision_issues)} 项自检问题重写"
+             + ("，改写为拒答" if result.insufficient else "，已重新通过编号校验")),
+        )
 
     # ---- 5. 自检 ----
     t = time.perf_counter()

@@ -12,10 +12,11 @@
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass, field
 
 from ..indexing.retriever import HybridRetriever, make_anchor
-from ..llm.prompts import CITATION_REPAIR, GROUNDED_ANSWER
+from ..llm.prompts import CITATION_REPAIR, GROUNDED_ANSWER, SELF_REPAIR
 
 # 证据标记形如 [E3]。刻意不用 [3]，因为论文正文里的 [32] 是它自己的参考文献，
 # 两者混在同一条正则里会让校验器把合法引用判成越界（实测踩到）。
@@ -43,6 +44,9 @@ class AnswerResult:
     citations: list[dict] = field(default_factory=list)
     grounded: bool = False
     repaired: bool = False
+    revised: bool = False
+    revision_ms: int = 0
+    revision_issues: list[str] = field(default_factory=list)
     insufficient: bool = False
     invalid_markers: list[int] = field(default_factory=list)
     evidence_used: int = 0
@@ -55,6 +59,9 @@ class AnswerResult:
             "citations": self.citations,
             "grounded": self.grounded,
             "repaired": self.repaired,
+            "revised": self.revised,
+            "revision_ms": self.revision_ms,
+            "revision_issues": self.revision_issues,
             "insufficient": self.insufficient,
             "invalid_markers": self.invalid_markers,
             "evidence_used": self.evidence_used,
@@ -227,7 +234,7 @@ class GroundedAnswerer:
             for i in valid
         ]
 
-        return AnswerResult(
+        result = AnswerResult(
             question=question,
             answer=answer,
             citations=citations,
@@ -238,6 +245,86 @@ class GroundedAnswerer:
             evidence_used=len(valid),
             confidence=confidence,
         )
+        return self._revise_if_needed(question, result, evidence, ev_text)
+
+    def _revise_if_needed(
+        self,
+        question: str,
+        result: AnswerResult,
+        evidence: list[Evidence],
+        ev_text: str,
+    ) -> AnswerResult:
+        """自检不通过时，给模型一次「带着问题重写」的机会。
+
+        为什么放在 ask 里而不是 Agent 层：这样 SSE 里的 answer 事件仍然只有
+        一个最终答案（前端是按 delta 累加的），不会先展示旧答案再覆盖。
+        自检仍然独立于生成——它先指出问题，模型只依据问题和同一份证据重写；
+        重写后还要重新过标记校验与自检，过不了就保留原答案，绝不降低门槛。
+        """
+        if result.insufficient or not result.answer:
+            return result
+        try:
+            from ..agent.critic import critique  # 延迟导入，避免包级循环
+        except Exception:  # noqa: BLE001
+            return result
+        first = critique(result.answer, result.citations, False)
+        if first.ok:
+            return result
+
+        t0 = time.perf_counter()
+        try:
+            msgs = [
+                _msg(role, content)
+                for role, content in SELF_REPAIR.render(
+                    question=question,
+                    evidence=ev_text,
+                    answer=result.answer,
+                    issues="；".join(first.issues) or "自检未通过",
+                )
+            ]
+            answer2 = self.llm.chat(msgs).strip()
+        except Exception:  # noqa: BLE001
+            return result
+        revision_ms = int((time.perf_counter() - t0) * 1000)
+        if not answer2 or answer2 == result.answer:
+            return result
+
+        if answer2.startswith(INSUFFICIENT_PREFIX):
+            result.answer = answer2
+            result.citations = []
+            result.grounded = False
+            result.insufficient = True
+            result.revised = True
+            result.revision_ms = revision_ms
+            result.revision_issues = list(first.issues)
+            return result
+
+        valid2, invalid2 = validate_markers(answer2, evidence)
+        if not valid2:
+            return result
+        citations2 = [
+            {
+                "marker": f"[E{i}]",
+                "anchor": evidence[i - 1].anchor,
+                "snippet": evidence[i - 1].chunk["text"][:220],
+                "text": evidence[i - 1].chunk["text"],
+                "score": evidence[i - 1].chunk.get("score"),
+            }
+            for i in valid2
+        ]
+        second = critique(answer2, citations2, False)
+        if not second.ok and len(second.issues) >= len(first.issues):
+            return result  # 没改好就不接受，保留原答案
+        result.answer = answer2
+        result.citations = citations2
+        result.grounded = True
+        result.insufficient = False
+        result.invalid_markers = invalid2
+        result.evidence_used = len(valid2)
+        result.revised = True
+        result.revision_ms = revision_ms
+        result.revision_issues = list(first.issues)
+        return result
 
 
 def _msg(role: str, content: str):

@@ -93,6 +93,22 @@ CITATION_REPAIR = Prompt(
     user="【原回答】\n{answer}\n\n【证据】\n{evidence}\n",
 )
 
+# ---------------------------------------------------------------- 自检后的自动修订
+SELF_REPAIR = Prompt(
+    name="self_repair",
+    version="1.0.0",
+    system=(
+        "你是一名严谨的科研助理。上一轮自检发现了这些问题：\n{issues}\n\n"
+        "请重写回答，只修掉这些问题，并继续遵守：\n"
+        "1. 每一个事实性陈述必须紧跟 [E1]、[E2] 等来源标记；\n"
+        "2. 数字、超参数、模型名、数据集名必须逐字来自证据，不得改写或换算；\n"
+        "3. 不能写证据之外的内容，没有把握就删掉；\n"
+        "4. 如果证据不足以支撑任何回答，只输出：证据不足：<一句话>；\n"
+        "5. 用中文回答，专有名词保留英文；只输出修订后的答案，不要解释修改过程。"
+    ),
+    user="问题：{question}\n\n证据：\n{evidence}\n\n原答案：\n{answer}",
+)
+
 # ---------------------------------------------------------------- Idea 考古
 FUTURE_JUDGE = Prompt(
     name="future_judge",
@@ -167,6 +183,7 @@ ALL_PROMPTS = {
         QUERY_EXPAND,
         TRANSLATE_PARAGRAPH,
         CITATION_REPAIR,
+        SELF_REPAIR,
         FUTURE_JUDGE,
         AREA_REVIEW,
         FIGURE_CAPTION,

@@ -115,6 +115,34 @@ def main() -> int:
     c = critique("GPT-3 有 175 billion 参数 [E1]。", [{"marker": 1, "snippet": "We train a 175 billion parameter GPT-3."}])
     check("模型名中的数字不误报", c.ok, c.to_dict())
 
+    # 自检不通过 → 带问题重写一次，且只接受确实变好的版本
+    from app.rag.answerer import GroundedAnswerer  # noqa: PLC0415
+
+    class SeqLLM:
+        def __init__(self, seq):  # noqa: ANN001, ANN202
+            self.seq, self.i = list(seq), 0
+
+        def chat(self, messages, **kw):  # noqa: ANN001, ANN202
+            out = self.seq[min(self.i, len(self.seq) - 1)]
+            self.i += 1
+            return out
+
+    gpu_hit = {
+        "id": "t1",
+        "paper_id": "1706.03762v7",
+        "text": "We trained our models on one machine with 8 NVIDIA P100 GPUs.",
+        "page_start": 7,
+        "section_title": "Hardware and Schedule",
+        "bbox": (0, 0, 100, 100),
+        "score": 3.0,
+    }
+    fixed = GroundedAnswerer(
+        None, SeqLLM(["We train the model on 16 GPUs [E1]。", "We train the model on 8 GPUs [E1]。"])
+    )
+    res = fixed.ask("训练用了多少块 GPU？", top_k=1, hits=[gpu_hit])
+    check("自检不通过时自动修订", res.revised and "8 GPUs" in res.answer, res.to_dict())
+    check("修订后携带重写原因", bool(res.revision_issues), res.to_dict())
+
     c = critique("证据不足：知识库中没有相关依据。", [], insufficient=True)
     check("拒答视为合法结局", c.ok and c.checks.get("verdict") == "refusal", c.to_dict())
 
