@@ -88,6 +88,8 @@ def run_stream(
         obs = f"命中 {len(hits)} 段" + (
             f"，最高分 {max(float(h.get('score') or 0) for h in hits):.3f}" if hits else ""
         )
+        if hits and any(h.get("rewritten_query") for h in hits):
+            obs += "，已改写英文检索词"
         yield emit_step("retrieve", "混合检索", True, int((time.perf_counter() - t) * 1000), obs)
     except Exception as exc:  # noqa: BLE001 —— 检索失败也要如实上报，不能假装成功
         yield emit_step("retrieve", "混合检索", False, int((time.perf_counter() - t) * 1000),

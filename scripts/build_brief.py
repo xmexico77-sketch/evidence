@@ -40,7 +40,7 @@ def set_font(run, size=10, bold=False, color=None) -> None:  # noqa: ANN001
         run.font.color.rgb = color
 
 
-def rich(doc, text: str, size=10, color=None, space=5, indent=0.0, line=1.2):  # noqa: ANN001
+def rich(doc, text: str, size=9.6, color=None, space=4, indent=0.0, line=1.13):  # noqa: ANN001
     """支持 **加粗** 的段落。"""
     p = doc.add_paragraph()
     p.paragraph_format.space_before = Pt(0)
@@ -94,7 +94,8 @@ def build() -> int:
          "上传 PDF 后，系统自己解析版式（双栏、标题树、参考文献，不靠模板），"
          "你中文提问、它去英文原文里找，回答里的每个 [E1] 都挂在具体坐标上。"
          "答不出会拒答并告诉你最高相关度；点引用能跳回阅读器，那一行被高亮。"
-         "另外还有跨篇对比、引用图谱、论文发现、框架生成这些顺手做的功能。")
+         "答案里的每个数字还会与引用原文逐个核对，对不上就判自检不通过。"
+         "另外还有对比、图谱、发现、框架生成等功能。")
 
     # —— 数字
     head(doc, "几个数字，都是自己跑出来的")
