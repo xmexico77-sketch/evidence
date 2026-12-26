@@ -129,7 +129,11 @@ export default function Workbench() {
   const [traceIntent, setTraceIntent] = useState("");
   const [traceReason, setTraceReason] = useState("");
   const [traceMs, setTraceMs] = useState(0);
-  const [critique, setCritique] = useState<{ ok: boolean; issues: string[] } | null>(null);
+  const [critique, setCritique] = useState<{
+    ok: boolean;
+    issues: string[];
+    checks?: Record<string, unknown>;
+  } | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -171,7 +175,11 @@ export default function Workbench() {
             },
           ]);
         } else if (ev.type === "critic") {
-          setCritique({ ok: Boolean(ev.ok), issues: (ev.issues as string[]) ?? [] });
+          setCritique({
+        ok: Boolean(ev.ok),
+        issues: (ev.issues as string[]) ?? [],
+        checks: ev.checks,
+      });
         } else if (ev.type === "done") {
           setTraceMs(Number(ev.elapsed_ms ?? 0));
         }
@@ -500,6 +508,27 @@ export default function Workbench() {
                     <div className="faint mono" style={{ fontSize: 11.5 }}>
                       自检：{critique.ok ? "通过" : critique.issues.join("；")}
                     </div>
+                    {critique.checks && (
+                      <div className="faint mono" style={{ fontSize: 11, marginTop: 2 }}>
+                        {[
+                          typeof critique.checks.markers === "number"
+                            ? `编号 ${critique.checks.markers} 处`
+                            : null,
+                          typeof critique.checks.citations === "number"
+                            ? `引用 ${critique.checks.citations} 条`
+                            : null,
+                          typeof critique.checks.support_ratio === "number"
+                            ? `词面支撑 ${critique.checks.support_ratio}`
+                            : null,
+                          typeof critique.checks.numeric_checked === "number" &&
+                          critique.checks.numeric_checked > 0
+                            ? `数字核对 ${critique.checks.numeric_checked} 个`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                    )}
                   </div>
                 )}
               </details>
