@@ -220,6 +220,8 @@ class GroundedAnswerer:
                 "marker": f"[E{i}]",
                 "anchor": evidence[i - 1].anchor,
                 "snippet": evidence[i - 1].chunk["text"][:220],
+                # 全文供自检做数字核对：片段只有前 220 字，答案里的数字可能出现在片段之后
+                "text": evidence[i - 1].chunk["text"],
                 "score": evidence[i - 1].chunk.get("score"),
             }
             for i in valid

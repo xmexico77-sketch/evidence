@@ -105,6 +105,16 @@ def main() -> int:
     c = critique("ResNet 在 ImageNet 上取得 top-5 错误率 3.57% [E2]。", cites)
     check("张冠李戴被判失败", not c.ok and any("重合不足" in i for i in c.issues), c.to_dict())
 
+    # 数字一致性：数字被改过、或引用原文里根本没有这个数
+    c = critique("模型训练用了 16 块 GPU [E1]。", cites)
+    check("引用原文没有的数字被判失败", not c.ok and any("数字" in i for i in c.issues), c.to_dict())
+    c = critique("优化器 beta1 取 0.9、beta2 取 0.999 [E2]。", cites)
+    check("数字都在引用原文里时通过", c.ok, c.to_dict())
+    c = critique("1. We train the model on 8 GPUs [E1]。", [cites[0]])
+    check("列表序号不误报", c.ok, c.to_dict())
+    c = critique("GPT-3 有 175 billion 参数 [E1]。", [{"marker": 1, "snippet": "We train a 175 billion parameter GPT-3."}])
+    check("模型名中的数字不误报", c.ok, c.to_dict())
+
     c = critique("证据不足：知识库中没有相关依据。", [], insufficient=True)
     check("拒答视为合法结局", c.ok and c.checks.get("verdict") == "refusal", c.to_dict())
 

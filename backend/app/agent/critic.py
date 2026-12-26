@@ -24,6 +24,10 @@ import jieba
 
 MARKER_RE = re.compile(r"\[E(\d{1,2})\]")
 _EN = re.compile(r"[a-z][a-z0-9\-]{2,}")
+# 数字校验：只取「独立成词」的数字（前面不是字母/数字/点/连字符，后面不是字母/数字/下划线），
+# 这样 GPT-3 的 3、T5 的 5、P100 的 100、ResNet-50 的 50 不会被当成结论里的数值。
+# 例外：像 d_k = 64、h = 8 这种结论里的独立数字要抓。
+_NUM = re.compile(r"(?<![A-Za-z0-9_.\-])(\d+(?:[.,]\d+)?)(?![A-Za-z0-9_])")
 MIN_OVERLAP_CHARS = 2      # 中文实词最短长度
 SUPPORT_THRESHOLD = 0.5    # 至少一半引用要有词面支撑
 
@@ -49,6 +53,24 @@ def _tokens(text: str) -> set[str]:
             t = t.strip()
             if len(t) >= MIN_OVERLAP_CHARS:
                 out.add(t)
+    return out
+
+
+def _numbers(text: str) -> set[str]:
+    """取出结论里的独立数字（归一化千分位，忽略列表序号与四位年份）。"""
+    t = re.sub(r"(?m)^\s*\d+[.)、]\s", "", text or "")
+    out: set[str] = set()
+    for raw in _NUM.findall(t):
+        n = raw.replace(",", "").rstrip(".")
+        if not n:
+            continue
+        try:
+            float(n)
+        except ValueError:
+            continue
+        if "." not in n and n.isdigit() and len(n) == 4 and 1900 <= int(n) <= 2099:
+            continue  # 年份不是"结论里的数值"，不该被当成编造
+        out.add(n)
     return out
 
 
@@ -111,6 +133,33 @@ def critique(answer: str, citations: list[dict] | None, insufficient: bool = Fal
         issues.append(
             f"引用原文与答案词面重合不足（{supported}/{len(citations)} 条有重叠），可能存在张冠李戴"
         )
+
+    # 4) 数字一致性：结论里的独立数字必须能在它标注的引用原文里找到。
+    #    这是对「编号合法」的补充——编号可以合法，但数字可能是模型改出来的。
+    cited_nums: dict[int, set[str]] = {}
+    for c in citations:
+        idx = _marker_int(c.get("marker"))
+        txt = c.get("text") or c.get("full_text") or c.get("snippet") or ""
+        cited_nums[idx] = _numbers(txt)
+    unsupported: list[str] = []
+    checked_nums = 0
+    for sentence in re.split(r"(?<=[。！？!?；;\n])", answer):
+        ms = [int(m) for m in MARKER_RE.findall(sentence)]
+        if not ms:
+            continue
+        seg_nums = _numbers(MARKER_RE.sub("", sentence))
+        if not seg_nums:
+            continue
+        checked_nums += len(seg_nums)
+        for n in seg_nums:
+            if not any(n in cited_nums.get(m, set()) for m in ms):
+                unsupported.append(n)
+    if checked_nums:
+        checks["numeric_checked"] = checked_nums
+    if unsupported:
+        uniq = sorted(set(unsupported))
+        checks["unsupported_numbers"] = uniq[:8]
+        issues.append(f"答案中的数字未出现在对应引用原文中：{uniq[:5]}")
 
     checks["verdict"] = "fail" if issues else "pass"
     return Critique(ok=not issues, issues=issues, checks=checks)
