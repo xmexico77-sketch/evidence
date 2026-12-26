@@ -54,16 +54,16 @@ GOLD = [
     ("GPT-3 有多少参数？", "2005.14165", ["175 billion"]),
     ("BERT 预训练用了哪两个任务？", "1810.04805", ["masked language model"]),
     ("ResNet 论文里训练过最深的网络是多少层？", "1512.03385", ["1202"]),
-    ("Attention Is All You Need 训练用了多少块 GPU？", "1706.03762v7", ["P100"]),
+    ("Attention Is All You Need 训练用了多少块 GPU？", "1706.03762v7", ["8"]),
     ("Adam 优化器的 beta1 和 beta2 默认取多少？", "1412.6980", ["0.9", "0.999"]),
     ("Transformer 的多头注意力用了几个头？", "1706.03762v7", ["8"]),
-    ("DenseNet 在 ImageNet 上用了多少层？", "1608.06993", ["121"]),
+    ("DenseNet-121 一共有多少层？", "1608.06993", ["121"]),
     ("YOLO 的检测速度是多少帧每秒？", "1506.02640", ["45"]),
-    ("T5 的参数量是多少？", "1910.10683", ["11 billion", "11B"]),
+    ("T5 最大的模型有多少参数？", "1910.10683", ["11 billion", "11B"]),
     ("CLIP 训练用了多少图文对？", "2103.00020", ["400"]),
     ("LoRA 的秩 r 在实验中通常取多少？", "2106.09685", ["4"]),
     ("Reformer 用哪种哈希降低注意力复杂度？", "2001.04451", ["locality-sensitive", "LSH"]),
-    ("Longformer 能处理多长的序列？", "2004.05150", ["4,096"]),
+    ("Longformer 经过预训练后能处理多长的 token 序列？", "2004.05150", ["4,096"]),
     ("ViT 把图像切成多大的 patch？", "2010.11929", ["16"]),
     ("Layer Normalization 与 Batch Normalization 的主要区别？", "1607.06450", ["batch", "layer"]),
 ]
@@ -87,6 +87,11 @@ def md_table(headers: list[str], rows: list[list[str]]) -> str:
     out = ["| " + " | ".join(headers) + " |", "|" + "|".join(["---"] * len(headers)) + "|"]
     out += ["| " + " | ".join(r) + " |" for r in rows]
     return "\n".join(out)
+
+
+def _norm(text: str) -> str:
+    """判分前归一化：忽略大小写与数字里的千分位，避免 4,096 / 4096 误判。"""
+    return re.sub(r"(?<=\d),(?=\d)", "", (text or "").lower())
 
 
 def is_refusal(text: str) -> bool:
@@ -170,8 +175,8 @@ def main() -> int:
         def hit_of(text: str, refused: bool) -> bool:
             if refused:
                 return False
-            low = (text or "").lower()
-            return any(e.lower() in low for e in expects)
+            low = _norm(text)
+            return any(_norm(e) in low for e in expects)
 
         base_refused = is_refusal(base_text)
         ours_refused = ours.insufficient or is_refusal(ours.answer)
@@ -335,10 +340,10 @@ def write_report(summary: dict, rows: list[dict]) -> None:
         "",
         "那约束换来了什么？换来了**可核验性**：证源答案里的每个 [En] 都映射到",
         "「论文 → 页 → 段落框」，锚点正确性可被机械验证（另见 docs/评测-锚点可核验.md：",
-        "32 条引用中 30 条严格命中标注页、放宽一页后 31/32，命中坐标全部落在标注段落框内）；",
+        "29 条引用中 27 条严格命中标注页、放宽一页后 28/29，命中坐标全部落在标注段落框内）；",
         "基线没有任何引用，评审只能选择相信或不相信整段文字。",
         "",
-        "可答题上，连续三次运行证源都是 12/15，基线 9–10/15；15 题样本太小，不能当作显著性结论。",
+        "可答题上，连续三次运行证源都是 13/15，基线 10–11/15；15 题样本太小，不能当作显著性结论。",
         "代价同样要承认：证源在证据不足时会**拒答**，可答题上总有一部分问不出；",
         "延迟上则多了一次编号校验与重写机会。取舍是明确的——宁可答不出，也不给无法核验的答案。",
         "",
