@@ -110,6 +110,39 @@ def _cluster_lines(chars: list[Char]) -> list[list[Char]]:
         lines.append([ch])
     for line in lines:
         line.sort(key=lambda c: c.bbox.x0)
+
+    # 上下标修复：小字号的下标/上标（β1 的 1、α2 的 2）有时被 y0 排序切成了独立行
+    # （实测 Adam 论文里出现「β = 0.9」而非「β1 = 0.9」，数字被甩进另一行）。
+    # 把「一行全是明显更小的字符」的碎片，按 x 位置贴回竖直方向有重叠的主行。
+    if len(lines) > 1:
+        sizes = sorted(c.size for line in lines for c in line)
+        median_size = sizes[len(sizes) // 2] or 1.0
+        main = [ln for ln in lines if max(c.size for c in ln) >= median_size * 0.8]
+        small = [ln for ln in lines if max(c.size for c in ln) < median_size * 0.72 and len(ln) <= 12]
+        if main and small:
+            attached: set[int] = set()
+            for ln in small:
+                moved = False
+                for ch in ln:
+                    best_i, best_overlap = -1, 0.0
+                    for i, m in enumerate(main):
+                        mx0 = min(x.bbox.x0 for x in m)
+                        mx1 = max(x.bbox.x1 for x in m)
+                        my0 = min(x.bbox.y0 for x in m)
+                        my1 = max(x.bbox.y1 for x in m)
+                        if ch.bbox.x0 < mx0 - 2 or ch.bbox.x0 > mx1 + 2:
+                            continue
+                        overlap = min(ch.bbox.y1, my1) - max(ch.bbox.y0, my0)
+                        if overlap > best_overlap:
+                            best_i, best_overlap = i, overlap
+                    if best_i >= 0 and best_overlap > 0:
+                        main[best_i].append(ch)
+                        moved = True
+                if moved:
+                    attached.add(id(ln))
+            lines = main + [ln for ln in lines if id(ln) not in attached]
+            for line in lines:
+                line.sort(key=lambda c: c.bbox.x0)
     return lines
 
 

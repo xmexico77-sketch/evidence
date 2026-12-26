@@ -170,7 +170,7 @@ def build() -> Document:
     para(doc, "以下截图均由脚本在真实运行的系统上抓取（无头浏览器 + DevTools 协议），非设计稿。")
     figure(doc, "01-ask.png", "图 1  限定论文提问：返回「有据」与三条锚点，各带页码与节名")
     figure(doc, "02-reader.png", "图 2  版式保真阅读：左侧原版式 PDF、中间标题树、右侧段落锚点")
-    figure(doc, "03-graph.png", "图 3  引用图谱：21 节点 / 56 边 / 5 社区，金色描边为基石论文")
+    figure(doc, "03-graph.png", "图 3  引用图谱：21 节点 / 55 边 / 5 社区，金色描边为基石论文")
     figure(doc, "06-write.png", "图 4  论文框架生成：提纲与英文草稿，引用逐条核验")
 
     # ---- 6 ----
