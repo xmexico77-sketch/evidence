@@ -17,7 +17,7 @@
 并且**每句结论都可回溯到原文某页某段**的科研 Agent。
 
 全系统只围绕一条主线：**确定性**。学术界不用 AI 的唯一理由是不敢信，
-所以"抗幻觉"在这里不是提示词技巧，而是三道工程约束：
+所以"抗幻觉"在这里不是提示词技巧，而是三道生成时约束，外加一道生成后的独立自检（见下方 Agent 层）：
 
 | 层次 | 机制 | 防的是什么 |
 |---|---|---|
@@ -36,7 +36,7 @@
 | 模块 | 能力 | 验收脚本 |
 |---|---|---|
 | 一 · 解析与去重 | 字符级双栏重建、标题树、表格、公式、扫描件 OCR、语义去重与版本合并 | `verify_parse.py` |
-| 二 · 抗幻觉 RAG | BM25 + 稠密向量 → RRF → 多语言 CrossEncoder 重排；三道抗幻觉约束 | `verify_retrieval.py`、`test_antihallucination.py` |
+| 二 · 抗幻觉 RAG | BM25 + 稠密向量 → RRF → 多语言 CrossEncoder 重排；四道抗幻觉约束（含生成后自检与带问题重写） | `verify_retrieval.py`、`test_antihallucination.py` |
 | 三 · 阅读与双语 | PDF.js 原版式渲染、标题树导航、引用深链高亮、锚点对齐的双语联动滚动 | 页面验证 |
 | 四 · 发现与推荐 | arXiv 检索/追踪、GitHub 可复现性加权、OpenAlex 引用数、一键下钻入库 | `verify_discovery.py` |
 | 五 · 图谱与综述 | 引用网络、时间衰减基石分、Louvain 社区、自动综述、Idea 考古 | `verify_graph.py`、`verify_futurework.py` |
